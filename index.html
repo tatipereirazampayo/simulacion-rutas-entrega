@@ -1,0 +1,2848 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Rutas con Ventanas Horarias — La Paz</title>
+  <meta name="description" content="Simulador interactivo de rutas de entrega para dos vehículos con ventanas horarias sobre mapa OpenStreetMap/Leaflet, cálculo Haversine urbano y exportación CSV." />
+  <meta property="og:title" content="Simulador de Rutas con Ventanas Horarias — La Paz" />
+  <meta property="og:description" content="Simulador interactivo de rutas de entrega para dos vehículos con ventanas horarias sobre mapa OpenStreetMap/Leaflet, cálculo Haversine urbano y exportación CSV." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Tipografías (CDN Google Fonts) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js CSS (CDN, sin API key) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --border-hairline: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --ink-primary: #0F172A;
+      --ink-secondary: #475569;
+      --ink-muted: #64748B;
+
+      --accent-primary: #0F172A;
+      --accent-primary-hover: #1E293B;
+
+      --v1-color: #2563EB;
+      --v1-bg: #EFF6FF;
+      --v1-border: #BFDBFE;
+
+      --v2-color: #0D9488;
+      --v2-bg: #F0FDFA;
+      --v2-border: #99F6E4;
+
+      --depot-color: #0F172A;
+
+      --status-ok: #15803D;
+      --status-ok-bg: #F0FDF4;
+      --status-ok-border: #BBF7D0;
+
+      --status-wait: #B45309;
+      --status-wait-bg: #FFFBEB;
+      --status-wait-border: #FDE68A;
+
+      --status-error: #DC2626;
+      --status-error-bg: #FEF2F2;
+      --status-error-border: #FECACA;
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 10px;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --header-h: 58px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    .tabular-nums {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Layout Principal */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* Top Bar Contract: 3 zonas limpias */
+    .top-bar {
+      height: var(--header-h);
+      min-height: var(--header-h);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      z-index: 30;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin: 0;
+    }
+
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      padding: 6px 2px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-bottom: 2px solid transparent;
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+
+    .nav-btn:hover {
+      color: var(--ink-primary);
+    }
+
+    .nav-btn.is-active {
+      color: var(--ink-primary);
+      border-bottom-color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease;
+    }
+
+    .btn:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--v1-color);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-subtle);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 0 10px;
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .btn-danger-text {
+      background: transparent;
+      color: var(--status-error);
+      padding: 0 8px;
+      height: 30px;
+      font-size: 12px;
+    }
+
+    .btn-danger-text:hover {
+      background: var(--status-error-bg);
+    }
+
+    /* Workspace Split */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 440px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Map Stage */
+    .map-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: #E2E8F0;
+    }
+
+    #map {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Floating Map Toolbar (bottom-left / top-right controls) */
+    .map-legend {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 400;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      max-width: calc(100% - 70px);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 4px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .legend-square {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Simulation Playback Bar */
+    .sim-bar {
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-hairline);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+
+    .sim-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .sim-slider-wrap {
+      flex: 1;
+      min-width: 160px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sim-slider {
+      flex: 1;
+      accent-color: var(--ink-primary);
+      cursor: pointer;
+    }
+
+    .sim-clock {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      min-width: 50px;
+      text-align: right;
+    }
+
+    .sim-status-summary {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Pick on map banner */
+    .pick-banner {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 500;
+      background: var(--ink-primary);
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      display: none;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+    }
+
+    .pick-banner.is-visible {
+      display: flex;
+    }
+
+    /* Right Side Panel */
+    .side-panel {
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Global Alert Banner for Infeasible Orders */
+    .infeasible-banner {
+      background: var(--status-error-bg);
+      border-bottom: 1px solid var(--status-error-border);
+      color: var(--status-error);
+      padding: 10px 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: none;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .infeasible-banner.is-visible {
+      display: flex;
+    }
+
+    /* Panel Tabs (Desktop & Mobile unified switch inside panel) */
+    .panel-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 18px;
+      gap: 18px;
+      background: var(--bg-surface);
+      flex-shrink: 0;
+    }
+
+    .panel-tab {
+      background: none;
+      border: none;
+      padding: 12px 2px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+
+    .panel-tab:hover {
+      color: var(--ink-primary);
+    }
+
+    .panel-tab.is-active {
+      color: var(--ink-primary);
+      border-bottom-color: var(--ink-primary);
+    }
+
+    .panel-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+    }
+
+    .tab-pane {
+      display: none;
+    }
+
+    .tab-pane.is-active {
+      display: block;
+    }
+
+    /* KPI Summary Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1px;
+      background: var(--border-hairline);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+
+    .kpi-cell {
+      background: var(--bg-surface);
+      padding: 12px 14px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 2px;
+    }
+
+    .kpi-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    /* Vehicle Itinerary Section */
+    .vehicle-block {
+      margin-bottom: 22px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+
+    .vehicle-header {
+      padding: 12px 14px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .vehicle-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .vehicle-marker-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .vehicle-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .vehicle-metrics {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .stop-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .stop-row {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      cursor: pointer;
+      transition: background-color 120ms ease;
+    }
+
+    .stop-row:last-child {
+      border-bottom: none;
+    }
+
+    .stop-row:hover {
+      background: var(--bg-canvas);
+    }
+
+    .stop-row.is-infeasible {
+      background: var(--status-error-bg);
+    }
+
+    .stop-row.is-infeasible:hover {
+      background: #FEE2E2;
+    }
+
+    .stop-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .stop-name-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .stop-seq {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    .stop-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .stop-eta {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .stop-meta {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      align-items: center;
+    }
+
+    .status-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 6px;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .status-flag.is-ok {
+      color: var(--status-ok);
+      background: var(--status-ok-bg);
+    }
+
+    .status-flag.is-wait {
+      color: var(--status-wait);
+      background: var(--status-wait-bg);
+    }
+
+    .status-flag.is-error {
+      color: var(--status-error);
+      background: #FFFFFF;
+      border: 1px solid var(--status-error-border);
+    }
+
+    /* Orders Tab */
+    .section-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin: 0;
+    }
+
+    .order-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .order-item {
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      background: var(--bg-surface);
+    }
+
+    .order-item-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .order-item-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .order-item-meta {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+    }
+
+    .order-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    /* Parameters Tab */
+    .param-group {
+      margin-bottom: 18px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .param-group:last-of-type {
+      border-bottom: none;
+    }
+
+    .param-row {
+      margin-bottom: 14px;
+    }
+
+    .param-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .param-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .range-input {
+      width: 100%;
+      accent-color: var(--ink-primary);
+      cursor: pointer;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-bottom: 4px;
+    }
+
+    .text-input, .select-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      font-size: 13px;
+      color: var(--ink-primary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-primary);
+      cursor: pointer;
+    }
+
+    /* Collapsible Help / Model Assumptions */
+    .help-details {
+      margin-top: 18px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+    }
+
+    .help-summary {
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+      user-select: none;
+    }
+
+    .help-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .help-chevron {
+      transition: transform 150ms ease;
+    }
+
+    .help-details[open] .help-chevron {
+      transform: rotate(180deg);
+    }
+
+    .help-body {
+      padding: 0 14px 14px 14px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+    }
+
+    .help-body h4 {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin: 12px 0 4px 0;
+    }
+
+    .help-body p, .help-body ul {
+      margin: 0 0 8px 0;
+    }
+
+    .help-body ul {
+      padding-left: 18px;
+    }
+
+    .help-body li {
+      margin-bottom: 4px;
+    }
+
+    /* Modal Dialog */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.is-open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      width: 100%;
+      max-width: 480px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+    }
+
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-error {
+      font-size: 12.5px;
+      color: var(--status-error);
+      background: var(--status-error-bg);
+      border: 1px solid var(--status-error-border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: none;
+    }
+
+    .modal-error.is-visible {
+      display: block;
+    }
+
+    .modal-foot {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      background: var(--bg-subtle);
+    }
+
+    /* Custom Leaflet Markers */
+    .custom-marker-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: #FFFFFF;
+      border-radius: 50%;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 3px 8px rgba(15, 23, 42, 0.35);
+      transition: transform 150ms ease;
+    }
+
+    .custom-marker-pin.is-depot {
+      border-radius: 8px;
+      background: var(--depot-color);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      letter-spacing: 0.02em;
+    }
+
+    .custom-marker-pin.is-infeasible {
+      box-shadow: 0 0 0 3px var(--status-error), 0 4px 10px rgba(220, 38, 38, 0.45);
+    }
+
+    .vehicle-live-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.4);
+    }
+
+    /* Mobile View Switcher (hidden on desktop) */
+    .mobile-view-bar {
+      display: none;
+    }
+
+    /* Empty State */
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      color: var(--ink-secondary);
+    }
+
+    .empty-state p {
+      margin: 0 0 12px 0;
+    }
+
+    /* Responsive Breakpoints (Tablets & Mobile) */
+    @media (max-width: 1024px) {
+      .workspace {
+        grid-template-columns: 1fr 380px;
+      }
+      .top-nav {
+        display: none;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .app-shell {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+      }
+
+      .top-bar {
+        padding: 0 12px;
+        gap: 10px;
+        height: 52px;
+        min-height: 52px;
+      }
+
+      .brand-title {
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 55vw;
+      }
+
+      .btn {
+        height: 38px;
+        min-height: 38px;
+      }
+
+      .mobile-view-bar {
+        display: flex;
+        background: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-hairline);
+        padding: 6px 12px;
+        gap: 6px;
+      }
+
+      .mobile-view-btn {
+        flex: 1;
+        height: 38px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--ink-secondary);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .mobile-view-btn.is-active {
+        background: var(--bg-surface);
+        color: var(--ink-primary);
+        border-color: var(--border-hairline);
+      }
+
+      .workspace {
+        display: flex;
+        flex-direction: column;
+        overflow: visible;
+      }
+
+      .map-stage {
+        height: 46vh;
+        min-height: 300px;
+      }
+
+      .workspace[data-mobile-view="map"] .map-stage {
+        height: calc(100dvh - 102px);
+      }
+      .workspace[data-mobile-view="map"] .side-panel {
+        display: none;
+      }
+
+      .workspace[data-mobile-view="panel"] .map-stage {
+        display: none;
+      }
+
+      .side-panel {
+        border-left: none;
+        border-top: 1px solid var(--border-hairline);
+        overflow: visible;
+      }
+
+      .panel-scroll {
+        overflow-y: visible;
+      }
+
+      .map-legend {
+        top: 10px;
+        right: 10px;
+        padding: 6px 10px;
+        gap: 8px;
+        font-size: 11px;
+      }
+
+      .btn-mobile-hide-label {
+        display: none;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .top-bar {
+        padding: 0 10px;
+        gap: 6px;
+      }
+      .top-actions {
+        gap: 6px;
+      }
+      .top-actions .btn {
+        padding: 0 10px;
+        font-size: 12px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar: 3-zone contract -->
+    <header class="top-bar">
+      <h1 class="brand-title">Despacho La Paz</h1>
+
+      <nav class="top-nav" aria-label="Secciones del simulador">
+        <button type="button" class="nav-btn is-active" data-nav-tab="itinerary">Itinerario</button>
+        <button type="button" class="nav-btn" data-nav-tab="orders">Pedidos</button>
+        <button type="button" class="nav-btn" data-nav-tab="params">Parámetros</button>
+        <button type="button" class="nav-btn" id="btnNavHelp">Modelo y ayuda</button>
+      </nav>
+
+      <div class="top-actions">
+        <button type="button" class="btn btn-secondary" id="btnExportCsv" title="Exportar plan completo a CSV">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Exportar CSV</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="btnAddOrderTop">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Nuevo pedido</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Selector móvil para alternar vista -->
+    <div class="mobile-view-bar" role="tablist" aria-label="Modo de vista móvil">
+      <button type="button" class="mobile-view-btn is-active" data-mobile-view-btn="split">Dividida</button>
+      <button type="button" class="mobile-view-btn" data-mobile-view-btn="map">Mapa</button>
+      <button type="button" class="mobile-view-btn" data-mobile-view-btn="panel">Itinerario</button>
+    </div>
+
+    <main class="workspace" id="workspace" data-mobile-view="split">
+      <!-- Zona Mapa -->
+      <section class="map-stage" aria-label="Mapa interactivo de rutas">
+        <div id="map"></div>
+
+        <div class="pick-banner" id="pickBanner">
+          <span>Haz clic en el mapa para seleccionar la ubicación</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnCancelPick">Cancelar</button>
+        </div>
+
+        <div class="map-legend" aria-label="Leyenda del mapa">
+          <span class="legend-item">
+            <span class="legend-square" style="background: var(--depot-color);"></span>
+            Depósito
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: var(--v1-color);"></span>
+            Vehículo 1
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: var(--v2-color);"></span>
+            Vehículo 2
+          </span>
+          <span class="legend-item">
+            <span class="legend-square" style="background: var(--status-error);"></span>
+            Inviable
+          </span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnFitMap" title="Centrar mapa en todas las rutas">Centrar</button>
+        </div>
+
+        <!-- Barra de Simulación Temporal -->
+        <div class="sim-bar">
+          <div class="sim-controls">
+            <button type="button" class="btn btn-primary btn-sm" id="btnSimPlay">Simular</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSimReset">Reiniciar</button>
+          </div>
+          <div class="sim-slider-wrap">
+            <input type="range" class="sim-slider" id="simSlider" min="450" max="750" step="1" value="450" aria-label="Línea de tiempo de simulación" />
+            <span class="sim-clock tabular-nums" id="simClock">07:30</span>
+          </div>
+          <div class="sim-status-summary tabular-nums" id="simVehicleSummary"></div>
+        </div>
+      </section>
+
+      <!-- Panel Lateral -->
+      <aside class="side-panel" aria-label="Panel de planificación e itinerarios">
+        <div class="infeasible-banner" id="infeasibleBanner" role="alert">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span id="infeasibleBannerText"></span>
+        </div>
+
+        <div class="panel-tabs" role="tablist">
+          <button type="button" class="panel-tab is-active" data-panel-tab="itinerary" role="tab" aria-selected="true">Itinerario</button>
+          <button type="button" class="panel-tab" data-panel-tab="orders" role="tab" aria-selected="false">Pedidos (<span id="orderCountLabel">4</span>)</button>
+          <button type="button" class="panel-tab" data-panel-tab="params" role="tab" aria-selected="false">Parámetros</button>
+        </div>
+
+        <div class="panel-scroll" id="panelScroll">
+          <!-- Pestaña 1: Itinerario -->
+          <div class="tab-pane is-active" id="pane-itinerary">
+            <div class="kpi-grid" id="kpiGrid"></div>
+            <div id="itineraryContainer"></div>
+
+            <!-- Sección colapsable de ayuda -->
+            <details class="help-details" id="helpDetails">
+              <summary class="help-summary">
+                <span>Supuestos del modelo y ayuda</span>
+                <svg class="help-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </summary>
+              <div class="help-body">
+                <h4>1. Distancia Haversine con desvío urbano</h4>
+                <p>
+                  La distancia entre dos coordenadas se calcula mediante la fórmula esférica de Haversine (<em>R</em> = 6371 km) y se multiplica por un <strong>factor de desvío urbano</strong> (por defecto <span class="tabular-nums">1.35×</span>) para aproximar la sinuosidad de la red vial y topografía de La Paz frente a la línea recta.
+                </p>
+                <h4>2. Tiempos de traslado y ventanas horarias</h4>
+                <ul>
+                  <li><strong>Tiempo de viaje:</strong> <span class="tabular-nums">(distancia urbana ÷ velocidad promedio) × 60 min</span>.</li>
+                  <li><strong>Llegada anticipada:</strong> Si el vehículo arriba antes de la apertura de ventana, registra <strong>tiempo de espera</strong> hasta la hora de inicio permitida.</li>
+                  <li><strong>Pedido inviable:</strong> Si la hora estimada de llegada (ETA) supera el cierre de la ventana horaria, la parada se marca como <strong>Inviable</strong> con el retraso acumulado en minutos.</li>
+                </ul>
+                <h4>3. Asignación entre 2 vehículos</h4>
+                <p>
+                  El optimizador evalúa combinaciones para ambos vehículos priorizando: (1) minimizar pedidos inviables y minutos de retraso, (2) reducir el tiempo máximo de finalización de jornada, y (3) acortar la distancia urbana total. Puedes forzar un vehículo específico al editar cualquier pedido.
+                </p>
+                <h4>4. Alcance del modelo</h4>
+                <p>
+                  Las polilíneas representan conexiones operativas entre paradas con distancia corregida; no incluyen congestión en tiempo real, sentidos viales estrictos ni restricciones de peso/volumen.
+                </p>
+              </div>
+            </details>
+          </div>
+
+          <!-- Pestaña 2: Pedidos -->
+          <div class="tab-pane" id="pane-orders">
+            <div class="section-header-row">
+              <h2 class="section-title">Clientes y ventanas</h2>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnResetDefaults">Restablecer</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnAddOrderPanel">Agregar</button>
+              </div>
+            </div>
+            <div class="order-list" id="orderList"></div>
+          </div>
+
+          <!-- Pestaña 3: Parámetros -->
+          <div class="tab-pane" id="pane-params">
+            <div class="param-group">
+              <h2 class="section-title" style="margin-bottom:14px;">Parámetros de operación</h2>
+
+              <div class="param-row">
+                <div class="param-label-row">
+                  <label for="inputSpeed">Velocidad promedio urbana</label>
+                  <span class="tabular-nums" id="labelSpeed">22 km/h</span>
+                </div>
+                <input type="range" class="range-input" id="inputSpeed" min="8" max="60" step="1" value="22" />
+              </div>
+
+              <div class="param-row">
+                <div class="param-label-row">
+                  <label for="inputDetour">Factor de desvío urbano</label>
+                  <span class="tabular-nums" id="labelDetour">1.35×</span>
+                </div>
+                <input type="range" class="range-input" id="inputDetour" min="1.00" max="2.00" step="0.05" value="1.35" />
+              </div>
+
+              <div class="param-row">
+                <label class="field-label" for="inputDeparture">Hora de salida del depósito</label>
+                <input type="time" class="text-input tabular-nums" id="inputDeparture" value="07:30" />
+              </div>
+
+              <div class="param-row">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="inputIncludeReturn" checked />
+                  <span>Incluir retorno al depósito en distancia y ruta</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="param-group">
+              <div class="section-header-row" style="margin-bottom:10px;">
+                <h2 class="section-title">Depósito central</h2>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnPickDepot">Ubicar en mapa</button>
+              </div>
+              <div class="param-row">
+                <label class="field-label" for="inputDepotName">Nombre del depósito</label>
+                <input type="text" class="text-input" id="inputDepotName" value="Depósito Central (Miraflores)" />
+              </div>
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="inputDepotLat">Latitud</label>
+                  <input type="number" step="0.0001" class="text-input tabular-nums" id="inputDepotLat" value="-16.4975" />
+                </div>
+                <div>
+                  <label class="field-label" for="inputDepotLng">Longitud</label>
+                  <input type="number" step="0.0001" class="text-input tabular-nums" id="inputDepotLng" value="-68.1218" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal Agregar / Editar Pedido -->
+  <div class="modal-backdrop" id="orderModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modalTitle">Nuevo pedido</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseModal" aria-label="Cerrar">Cerrar</button>
+      </div>
+      <form id="orderForm" novalidate>
+        <div class="modal-body">
+          <div class="modal-error" id="modalError" role="alert"></div>
+
+          <div>
+            <label class="field-label" for="orderName">Nombre del cliente</label>
+            <input type="text" class="text-input" id="orderName" placeholder="Ej. Farmacia San Miguel" required />
+          </div>
+
+          <div>
+            <label class="field-label" for="orderZone">Zona o referencia</label>
+            <input type="text" class="text-input" id="orderZone" placeholder="Ej. San Miguel / Av. Montenegro" />
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="orderLat">Latitud</label>
+              <input type="number" step="0.00001" class="text-input tabular-nums" id="orderLat" required />
+            </div>
+            <div>
+              <label class="field-label" for="orderLng">Longitud</label>
+              <input type="number" step="0.00001" class="text-input tabular-nums" id="orderLng" required />
+            </div>
+          </div>
+
+          <div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnPickOrderCoords" style="width:100%;">
+              Elegir coordenadas haciendo clic en el mapa
+            </button>
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="orderWinStart">Ventana inicio</label>
+              <input type="time" class="text-input tabular-nums" id="orderWinStart" required />
+            </div>
+            <div>
+              <label class="field-label" for="orderWinEnd">Ventana fin</label>
+              <input type="time" class="text-input tabular-nums" id="orderWinEnd" required />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="orderService">Tiempo de servicio (min)</label>
+              <input type="number" min="1" max="180" class="text-input tabular-nums" id="orderService" value="15" required />
+            </div>
+            <div>
+              <label class="field-label" for="orderVehiclePref">Asignación de vehículo</label>
+              <select class="select-input" id="orderVehiclePref">
+                <option value="auto">Automático (optimizador)</option>
+                <option value="1">Forzar Vehículo 1</option>
+                <option value="2">Forzar Vehículo 2</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" id="btnCancelModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveOrder">Guardar pedido</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Leaflet.js JS (CDN, sin API key) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. Datos de ejemplo fijos en La Paz, Bolivia (coordenadas reales)
+      // =========================================================================
+      const DEFAULT_DEPOT = {
+        name: 'Depósito Central (Miraflores)',
+        lat: -16.4975,
+        lng: -68.1218
+      };
+
+      const DEFAULT_CONFIG = {
+        speedKmh: 22,
+        detourFactor: 1.35,
+        departureStr: '07:30',
+        includeReturn: true
+      };
+
+      const DEFAULT_ORDERS = [
+        {
+          id: 'ord-1',
+          name: 'Farmacia El Prado',
+          zone: 'Centro / Av. 16 de Julio',
+          lat: -16.4998,
+          lng: -68.1342,
+          winStart: '08:00',
+          winEnd: '10:00',
+          serviceMin: 15,
+          vehiclePref: 'auto'
+        },
+        {
+          id: 'ord-2',
+          name: 'Distribuidora Sopocachi',
+          zone: 'Sopocachi / Plaza Avaroa',
+          lat: -16.5112,
+          lng: -68.1275,
+          winStart: '08:30',
+          winEnd: '10:30',
+          serviceMin: 15,
+          vehiclePref: 'auto'
+        },
+        {
+          id: 'ord-3',
+          name: 'Mercado Modelo Obrajes',
+          zone: 'Obrajes / Av. Hernando Siles',
+          lat: -16.5268,
+          lng: -68.1068,
+          winStart: '08:00',
+          winEnd: '10:00',
+          serviceMin: 15,
+          vehiclePref: 'auto'
+        },
+        {
+          id: 'ord-4',
+          name: 'Supermercado Calacoto',
+          zone: 'Zona Sur / Calle 21 Calacoto',
+          lat: -16.5425,
+          lng: -68.0785,
+          winStart: '09:30',
+          winEnd: '12:00',
+          serviceMin: 20,
+          vehiclePref: 'auto'
+        }
+      ];
+
+      // Estado de la aplicación
+      let depot = clone(DEFAULT_DEPOT);
+      let config = clone(DEFAULT_CONFIG);
+      let orders = clone(DEFAULT_ORDERS);
+      let solution = null;
+
+      // Estado de edición y selección en mapa
+      let editingOrderId = null;
+      let pickMode = null; // null | 'order' | 'depot'
+
+      // Estado de simulación temporal
+      let simState = {
+        playing: false,
+        currentMin: 450,
+        minStart: 450,
+        minEnd: 750,
+        rafId: null,
+        lastFrameTs: 0
+      };
+
+      // Colores de vehículos
+      const VEHICLE_META = {
+        1: { id: 1, name: 'Vehículo 1', color: '#2563EB' },
+        2: { id: 2, name: 'Vehículo 2', color: '#0D9488' }
+      };
+
+      // =========================================================================
+      // 2. Utilidades matemáticas y de formato
+      // =========================================================================
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function timeStrToMin(str) {
+        if (!str || typeof str !== 'string') return 0;
+        const parts = str.split(':');
+        if (parts.length < 2) return 0;
+        const h = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+        return h * 60 + m;
+      }
+
+      function minToTimeStr(totalMin) {
+        const rounded = Math.round(totalMin);
+        const clamped = ((rounded % 1440) + 1440) % 1440;
+        const h = Math.floor(clamped / 60);
+        const m = clamped % 60;
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      }
+
+      function toRad(deg) {
+        return (deg * Math.PI) / 180;
+      }
+
+      function haversineKm(lat1, lng1, lat2, lng2) {
+        const R = 6371;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+          Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // =========================================================================
+      // 3. Simulador de ruta y optimizador VRPTW para 2 vehículos
+      // =========================================================================
+      function evaluateSingleRoute(stopList) {
+        const depMin = timeStrToMin(config.departureStr);
+        let curMin = depMin;
+        let prevLat = depot.lat;
+        let prevLng = depot.lng;
+
+        let totalUrbanKm = 0;
+        let totalHaversineKm = 0;
+        let totalDriveMin = 0;
+        let totalWaitMin = 0;
+        let totalLateMin = 0;
+        let infeasibleCount = 0;
+
+        const legs = [];
+        const segments = []; // para animación temporal
+
+        for (let i = 0; i < stopList.length; i++) {
+          const order = stopList[i];
+          const rawKm = haversineKm(prevLat, prevLng, order.lat, order.lng);
+          const urbanKm = rawKm * config.detourFactor;
+          const driveMin = (urbanKm / config.speedKmh) * 60;
+          const arrivalMin = curMin + driveMin;
+
+          const winStartMin = timeStrToMin(order.winStart);
+          const winEndMin = timeStrToMin(order.winEnd);
+
+          const waitMin = Math.max(0, winStartMin - arrivalMin);
+          const serviceStartMin = arrivalMin + waitMin;
+          const lateMin = Math.max(0, arrivalMin - winEndMin);
+          const feasible = lateMin <= 0.01;
+          const serviceEndMin = serviceStartMin + order.serviceMin;
+
+          if (!feasible) {
+            infeasibleCount += 1;
+            totalLateMin += lateMin;
+          }
+
+          totalHaversineKm += rawKm;
+          totalUrbanKm += urbanKm;
+          totalDriveMin += driveMin;
+          totalWaitMin += waitMin;
+
+          segments.push({
+            type: 'travel',
+            fromLat: prevLat,
+            fromLng: prevLng,
+            toLat: order.lat,
+            toLng: order.lng,
+            startMin: curMin,
+            endMin: arrivalMin,
+            label: 'En ruta hacia ' + order.name
+          });
+
+          if (waitMin > 0.05) {
+            segments.push({
+              type: 'wait',
+              fromLat: order.lat,
+              fromLng: order.lng,
+              toLat: order.lat,
+              toLng: order.lng,
+              startMin: arrivalMin,
+              endMin: serviceStartMin,
+              label: 'Esperando apertura en ' + order.name
+            });
+          }
+
+          segments.push({
+            type: 'service',
+            fromLat: order.lat,
+            fromLng: order.lng,
+            toLat: order.lat,
+            toLng: order.lng,
+            startMin: serviceStartMin,
+            endMin: serviceEndMin,
+            label: feasible ? ('Entregando en ' + order.name) : ('Entrega con retraso en ' + order.name)
+          });
+
+          legs.push({
+            seq: i + 1,
+            order: order,
+            haversineKm: rawKm,
+            urbanKm: urbanKm,
+            driveMin: driveMin,
+            departPrevMin: curMin,
+            arrivalMin: arrivalMin,
+            waitMin: waitMin,
+            serviceStartMin: serviceStartMin,
+            serviceEndMin: serviceEndMin,
+            lateMin: lateMin,
+            feasible: feasible
+          });
+
+          curMin = serviceEndMin;
+          prevLat = order.lat;
+          prevLng = order.lng;
+        }
+
+        let returnLeg = null;
+        if (stopList.length > 0 && config.includeReturn) {
+          const retRawKm = haversineKm(prevLat, prevLng, depot.lat, depot.lng);
+          const retUrbanKm = retRawKm * config.detourFactor;
+          const retDriveMin = (retUrbanKm / config.speedKmh) * 60;
+          const retArrivalMin = curMin + retDriveMin;
+
+          totalHaversineKm += retRawKm;
+          totalUrbanKm += retUrbanKm;
+          totalDriveMin += retDriveMin;
+
+          segments.push({
+            type: 'travel',
+            fromLat: prevLat,
+            fromLng: prevLng,
+            toLat: depot.lat,
+            toLng: depot.lng,
+            startMin: curMin,
+            endMin: retArrivalMin,
+            label: 'Retorno al depósito'
+          });
+
+          returnLeg = {
+            haversineKm: retRawKm,
+            urbanKm: retUrbanKm,
+            driveMin: retDriveMin,
+            departMin: curMin,
+            arrivalMin: retArrivalMin
+          };
+          curMin = retArrivalMin;
+        }
+
+        return {
+          stops: legs,
+          returnLeg: returnLeg,
+          segments: segments,
+          startMin: depMin,
+          endMin: curMin,
+          totalHaversineKm: totalHaversineKm,
+          totalUrbanKm: totalUrbanKm,
+          totalDriveMin: totalDriveMin,
+          totalWaitMin: totalWaitMin,
+          totalLateMin: totalLateMin,
+          infeasibleCount: infeasibleCount
+        };
+      }
+
+      function routeCost(r) {
+        return (
+          r.infeasibleCount * 1000000 +
+          r.totalLateMin * 10000 +
+          (r.endMin - r.startMin) * 8 +
+          r.totalUrbanKm * 12 +
+          r.totalWaitMin * 1.5
+        );
+      }
+
+      function bestSequenceExact(list) {
+        if (list.length <= 1) return evaluateSingleRoute(list);
+        let bestEval = null;
+        let bestScore = Infinity;
+
+        function permute(arr, l) {
+          if (l === arr.length - 1) {
+            const ev = evaluateSingleRoute(arr);
+            const sc = routeCost(ev);
+            if (sc < bestScore) {
+              bestScore = sc;
+              bestEval = ev;
+            }
+            return;
+          }
+          for (let i = l; i < arr.length; i++) {
+            const tmp = arr[l];
+            arr[l] = arr[i];
+            arr[i] = tmp;
+            permute(arr, l + 1);
+            arr[i] = arr[l];
+            arr[l] = tmp;
+          }
+        }
+
+        permute(list.slice(), 0);
+        return bestEval;
+      }
+
+      function bestSequenceHeuristic(list) {
+        if (list.length <= 6) return bestSequenceExact(list);
+
+        // Inserción ordenada por ventana de tiempo + 2-opt local
+        const sorted = list.slice().sort(function (a, b) {
+          return timeStrToMin(a.winEnd) - timeStrToMin(b.winEnd) || timeStrToMin(a.winStart) - timeStrToMin(b.winStart);
+        });
+
+        let seq = [];
+        for (let i = 0; i < sorted.length; i++) {
+          const item = sorted[i];
+          let bestPos = 0;
+          let bestScore = Infinity;
+          for (let pos = 0; pos <= seq.length; pos++) {
+            const candidate = seq.slice();
+            candidate.splice(pos, 0, item);
+            const ev = evaluateSingleRoute(candidate);
+            const sc = routeCost(ev);
+            if (sc < bestScore) {
+              bestScore = sc;
+              bestPos = pos;
+            }
+          }
+          seq.splice(bestPos, 0, item);
+        }
+
+        // Búsqueda local 2-opt
+        let improved = true;
+        let currentEval = evaluateSingleRoute(seq);
+        let currentScore = routeCost(currentEval);
+        while (improved) {
+          improved = false;
+          for (let i = 0; i < seq.length - 1; i++) {
+            for (let j = i + 1; j < seq.length; j++) {
+              const candidate = seq.slice(0, i).concat(seq.slice(i, j + 1).reverse(), seq.slice(j + 1));
+              const ev = evaluateSingleRoute(candidate);
+              const sc = routeCost(ev);
+              if (sc < currentScore - 0.01) {
+                seq = candidate;
+                currentEval = ev;
+                currentScore = sc;
+                improved = true;
+              }
+            }
+          }
+        }
+        return currentEval;
+      }
+
+      function combinedObjective(r1, r2, hasAutoOrders) {
+        const infeasible = r1.infeasibleCount + r2.infeasibleCount;
+        const late = r1.totalLateMin + r2.totalLateMin;
+        const makespan = Math.max(r1.endMin - r1.startMin, r2.endMin - r2.startMin);
+        const totalKm = r1.totalUrbanKm + r2.totalUrbanKm;
+        const totalWait = r1.totalWaitMin + r2.totalWaitMin;
+        const stopDiff = Math.abs(r1.stops.length - r2.stops.length);
+        const singleVehiclePenalty = (hasAutoOrders && (r1.stops.length === 0 || r2.stops.length === 0) && (r1.stops.length + r2.stops.length >= 2)) ? 150 : 0;
+
+        return (
+          infeasible * 1000000 +
+          late * 10000 +
+          makespan * 10 +
+          totalKm * 8 +
+          totalWait * 1 +
+          stopDiff * 15 +
+          singleVehiclePenalty
+        );
+      }
+
+      function solveTwoVehicleVRPTW() {
+        const fixed1 = orders.filter(function (o) { return o.vehiclePref === '1'; });
+        const fixed2 = orders.filter(function (o) { return o.vehiclePref === '2'; });
+        const autoOrders = orders.filter(function (o) { return o.vehiclePref === 'auto'; });
+
+        if (autoOrders.length <= 7) {
+          // Búsqueda exacta de particiones + memoización de mejor secuencia por subconjunto
+          const totalMasks = 1 << autoOrders.length;
+          const cache1 = new Map();
+          const cache2 = new Map();
+
+          function getBest1(mask) {
+            if (cache1.has(mask)) return cache1.get(mask);
+            const list = fixed1.slice();
+            for (let bit = 0; bit < autoOrders.length; bit++) {
+              if (mask & (1 << bit)) list.push(autoOrders[bit]);
+            }
+            const res = bestSequenceHeuristic(list);
+            cache1.set(mask, res);
+            return res;
+          }
+
+          function getBest2(mask) {
+            if (cache2.has(mask)) return cache2.get(mask);
+            const list = fixed2.slice();
+            for (let bit = 0; bit < autoOrders.length; bit++) {
+              if (mask & (1 << bit)) list.push(autoOrders[bit]);
+            }
+            const res = bestSequenceHeuristic(list);
+            cache2.set(mask, res);
+            return res;
+          }
+
+          const fullMask = totalMasks - 1;
+          let bestPlan = null;
+          let bestObj = Infinity;
+
+          for (let mask1 = 0; mask1 <= fullMask; mask1++) {
+            const mask2 = fullMask ^ mask1;
+            const r1 = getBest1(mask1);
+            const r2 = getBest2(mask2);
+            const obj = combinedObjective(r1, r2, autoOrders.length > 0);
+            if (obj < bestObj) {
+              bestObj = obj;
+              bestPlan = { 1: r1, 2: r2 };
+            }
+          }
+          return bestPlan;
+        }
+
+        // Heurística rápida para >7 pedidos automáticos (inserción paralela + intercambios)
+        let list1 = fixed1.slice();
+        let list2 = fixed2.slice();
+        const sortedAuto = autoOrders.slice().sort(function (a, b) {
+          return timeStrToMin(a.winStart) - timeStrToMin(b.winStart) || timeStrToMin(a.winEnd) - timeStrToMin(b.winEnd);
+        });
+
+        for (let i = 0; i < sortedAuto.length; i++) {
+          const item = sortedAuto[i];
+          const cand1 = bestSequenceHeuristic(list1.concat([item]));
+          const cur2 = bestSequenceHeuristic(list2);
+          const obj1 = combinedObjective(cand1, cur2, true);
+
+          const cur1 = bestSequenceHeuristic(list1);
+          const cand2 = bestSequenceHeuristic(list2.concat([item]));
+          const obj2 = combinedObjective(cur1, cand2, true);
+
+          if (obj1 <= obj2) {
+            list1.push(item);
+          } else {
+            list2.push(item);
+          }
+        }
+
+        return {
+          1: bestSequenceHeuristic(list1),
+          2: bestSequenceHeuristic(list2)
+        };
+      }
+
+      // =========================================================================
+      // 4. Mapa Leaflet y renderizado de marcadores / polilíneas
+      // =========================================================================
+      const map = L.map('map', {
+        zoomControl: true
+      }).setView([depot.lat, depot.lng], 13);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+
+      const routeLayerGroup = L.layerGroup().addTo(map);
+      const markerLayerGroup = L.layerGroup().addTo(map);
+      const liveVehicleLayer = L.layerGroup().addTo(map);
+
+      let liveMarker1 = null;
+      let liveMarker2 = null;
+      let orderMarkerById = {};
+
+      function createDepotMarker() {
+        const icon = L.divIcon({
+          className: '',
+          html: '<div class="custom-marker-pin is-depot" style="width:36px;height:36px;">DEP</div>',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -18]
+        });
+
+        const marker = L.marker([depot.lat, depot.lng], { icon: icon, zIndexOffset: 500 });
+        marker.bindPopup(
+          '<div style="font-family:var(--font-sans);min-width:190px;">' +
+            '<div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">' + escapeHtml(depot.name) + '</div>' +
+            '<div style="font-size:12px;color:#475569;">Salida: <span class="tabular-nums">' + escapeHtml(config.departureStr) + '</span></div>' +
+            '<div style="font-size:11.5px;color:#64748B;margin-top:2px;" class="tabular-nums">' +
+              depot.lat.toFixed(5) + ', ' + depot.lng.toFixed(5) +
+            '</div>' +
+          '</div>'
+        );
+        marker.addTo(markerLayerGroup);
+      }
+
+      function renderMapPlan() {
+        routeLayerGroup.clearLayers();
+        markerLayerGroup.clearLayers();
+        liveVehicleLayer.clearLayers();
+        orderMarkerById = {};
+
+        createDepotMarker();
+
+        [1, 2].forEach(function (vId) {
+          const route = solution[vId];
+          const meta = VEHICLE_META[vId];
+
+          if (route.stops.length > 0) {
+            const deliveryCoords = [[depot.lat, depot.lng]];
+            route.stops.forEach(function (leg) {
+              deliveryCoords.push([leg.order.lat, leg.order.lng]);
+            });
+
+            L.polyline(deliveryCoords, {
+              color: meta.color,
+              weight: 4.5,
+              opacity: 0.9,
+              lineJoin: 'round'
+            }).addTo(routeLayerGroup);
+
+            if (route.returnLeg) {
+              const lastStop = route.stops[route.stops.length - 1].order;
+              L.polyline([[lastStop.lat, lastStop.lng], [depot.lat, depot.lng]], {
+                color: meta.color,
+                weight: 3,
+                opacity: 0.55,
+                dashArray: '6, 8'
+              }).addTo(routeLayerGroup);
+            }
+          }
+
+          route.stops.forEach(function (leg) {
+            const o = leg.order;
+            const badClass = leg.feasible ? '' : ' is-infeasible';
+            const badgeText = leg.feasible ? String(leg.seq) : (leg.seq + '!');
+            const icon = L.divIcon({
+              className: '',
+              html: '<div class="custom-marker-pin' + badClass + '" style="width:30px;height:30px;font-size:12px;background:' + meta.color + ';">' + badgeText + '</div>',
+              iconSize: [30, 30],
+              iconAnchor: [15, 15],
+              popupAnchor: [0, -16]
+            });
+
+            const statusText = leg.feasible
+              ? (leg.waitMin > 0.5 ? ('Con espera (' + Math.round(leg.waitMin) + ' min)') : 'En ventana horaria')
+              : ('Inviable (+' + Math.round(leg.lateMin) + ' min de retraso)');
+            const statusColor = leg.feasible ? (leg.waitMin > 0.5 ? '#B45309' : '#15803D') : '#DC2626';
+
+            const marker = L.marker([o.lat, o.lng], { icon: icon, zIndexOffset: leg.feasible ? 200 : 400 });
+            marker.bindPopup(
+              '<div style="font-family:var(--font-sans);min-width:210px;">' +
+                '<div style="font-size:11.5px;font-weight:700;color:' + meta.color + ';margin-bottom:2px;">' + meta.name + ' · Parada #' + leg.seq + '</div>' +
+                '<div style="font-weight:700;font-size:13.5px;margin-bottom:2px;">' + escapeHtml(o.name) + '</div>' +
+                (o.zone ? '<div style="font-size:12px;color:#475569;margin-bottom:6px;">' + escapeHtml(o.zone) + '</div>' : '') +
+                '<div style="font-size:12px;color:#0F172A;line-height:1.6;" class="tabular-nums">' +
+                  'Ventana: ' + o.winStart + ' – ' + o.winEnd + '<br/>' +
+                  'Llegada (ETA): <strong>' + minToTimeStr(leg.arrivalMin) + '</strong><br/>' +
+                  'Tramo: ' + leg.urbanKm.toFixed(2) + ' km · ' + Math.round(leg.driveMin) + ' min' +
+                '</div>' +
+                '<div style="margin-top:6px;font-size:12px;font-weight:700;color:' + statusColor + ';">' + statusText + '</div>' +
+              '</div>'
+            );
+            marker.addTo(markerLayerGroup);
+            orderMarkerById[o.id] = marker;
+          });
+        });
+
+        // Marcadores animados de vehículos para simulación
+        liveMarker1 = createLiveVehicleMarker(1);
+        liveMarker2 = createLiveVehicleMarker(2);
+        updateSimulationMarkers();
+      }
+
+      function createLiveVehicleMarker(vId) {
+        const meta = VEHICLE_META[vId];
+        const icon = L.divIcon({
+          className: '',
+          html: '<div class="vehicle-live-icon" style="width:32px;height:24px;background:' + meta.color + ';">V' + vId + '</div>',
+          iconSize: [32, 24],
+          iconAnchor: [16, 12]
+        });
+        const m = L.marker([depot.lat, depot.lng], { icon: icon, zIndexOffset: 900 });
+        m.addTo(liveVehicleLayer);
+        return m;
+      }
+
+      function fitMapToAllPoints() {
+        const pts = [[depot.lat, depot.lng]];
+        orders.forEach(function (o) {
+          pts.push([o.lat, o.lng]);
+        });
+        if (pts.length === 1) {
+          map.setView(pts[0], 13);
+        } else {
+          map.fitBounds(L.latLngBounds(pts), { padding: [46, 46], maxZoom: 15 });
+        }
+      }
+
+      // =========================================================================
+      // 5. Renderizado de Panel Lateral (KPIs, Itinerario, Pedidos)
+      // =========================================================================
+      function renderKPIs() {
+        const r1 = solution[1];
+        const r2 = solution[2];
+        const totalKm = r1.totalUrbanKm + r2.totalUrbanKm;
+        const totalWait = r1.totalWaitMin + r2.totalWaitMin;
+        const totalInfeasible = r1.infeasibleCount + r2.infeasibleCount;
+        const feasibleOrders = orders.length - totalInfeasible;
+        const maxEnd = Math.max(
+          r1.stops.length ? r1.endMin : r1.startMin,
+          r2.stops.length ? r2.endMin : r2.startMin
+        );
+
+        const grid = document.getElementById('kpiGrid');
+        grid.innerHTML =
+          '<div class="kpi-cell">' +
+            '<div class="kpi-label">Distancia urbana total</div>' +
+            '<div class="kpi-value tabular-nums">' + totalKm.toFixed(1) + ' km</div>' +
+            '<div class="kpi-sub tabular-nums">Factor ' + config.detourFactor.toFixed(2) + '× · ' + config.speedKmh + ' km/h</div>' +
+          '</div>' +
+          '<div class="kpi-cell">' +
+            '<div class="kpi-label">Cumplimiento horario</div>' +
+            '<div class="kpi-value tabular-nums" style="color:' + (totalInfeasible > 0 ? 'var(--status-error)' : 'var(--status-ok)') + ';">' +
+              feasibleOrders + ' / ' + orders.length +
+            '</div>' +
+            '<div class="kpi-sub">' + (totalInfeasible > 0 ? (totalInfeasible + ' pedido(s) inviable(s)') : 'Todas las ventanas válidas') + '</div>' +
+          '</div>' +
+          '<div class="kpi-cell">' +
+            '<div class="kpi-label">Espera acumulada</div>' +
+            '<div class="kpi-value tabular-nums">' + Math.round(totalWait) + ' min</div>' +
+            '<div class="kpi-sub">Antes de apertura</div>' +
+          '</div>' +
+          '<div class="kpi-cell">' +
+            '<div class="kpi-label">Fin de operación</div>' +
+            '<div class="kpi-value tabular-nums">' + minToTimeStr(maxEnd) + '</div>' +
+            '<div class="kpi-sub tabular-nums">Salida ' + config.departureStr + '</div>' +
+          '</div>';
+      }
+
+      function renderInfeasibleBanner() {
+        const banner = document.getElementById('infeasibleBanner');
+        const textEl = document.getElementById('infeasibleBannerText');
+        const lateStops = [];
+
+        [1, 2].forEach(function (vId) {
+          solution[vId].stops.forEach(function (leg) {
+            if (!leg.feasible) {
+              lateStops.push('V' + vId + ': ' + leg.order.name + ' (+' + Math.round(leg.lateMin) + ' min)');
+            }
+          });
+        });
+
+        if (lateStops.length > 0) {
+          textEl.textContent = 'Alerta horaria — ' + lateStops.length + ' pedido(s) fuera de ventana: ' + lateStops.join(' · ');
+          banner.classList.add('is-visible');
+        } else {
+          banner.classList.remove('is-visible');
+        }
+      }
+
+      function renderItineraries() {
+        const container = document.getElementById('itineraryContainer');
+        if (orders.length === 0) {
+          container.innerHTML =
+            '<div class="empty-state">' +
+              '<p>No hay pedidos activos en el plan.</p>' +
+              '<button type="button" class="btn btn-primary btn-sm" id="btnEmptyAdd">Agregar primer pedido</button>' +
+            '</div>';
+          const btnEmpty = document.getElementById('btnEmptyAdd');
+          if (btnEmpty) btnEmpty.addEventListener('click', function () { openOrderModal(null); });
+          return;
+        }
+
+        let html = '';
+        [1, 2].forEach(function (vId) {
+          const r = solution[vId];
+          const meta = VEHICLE_META[vId];
+
+          html += '<section class="vehicle-block" aria-label="Itinerario ' + meta.name + '">';
+          html += '<div class="vehicle-header">';
+          html += '<div class="vehicle-title-wrap">';
+          html += '<span class="vehicle-marker-dot" style="background:' + meta.color + ';"></span>';
+          html += '<h3 class="vehicle-title">' + meta.name + '</h3>';
+          html += '</div>';
+          html += '<div class="vehicle-metrics tabular-nums">' +
+            r.stops.length + ' parada(s) · ' + r.totalUrbanKm.toFixed(1) + ' km · ' + Math.round(r.totalDriveMin) + ' min viaje' +
+          '</div>';
+          html += '</div>';
+
+          if (r.stops.length === 0) {
+            html += '<div style="padding:14px;font-size:12.5px;color:var(--ink-muted);">Sin pedidos asignados en esta configuración.</div>';
+          } else {
+            html += '<ul class="stop-list">';
+
+            // Salida depósito
+            html += '<li class="stop-row" data-focus-depot="true">' +
+              '<div class="stop-top">' +
+                '<div class="stop-name-group">' +
+                  '<span class="stop-seq tabular-nums">DEP</span>' +
+                  '<span class="stop-name">' + escapeHtml(depot.name) + '</span>' +
+                '</div>' +
+                '<span class="stop-eta tabular-nums">Salida ' + minToTimeStr(r.startMin) + '</span>' +
+              '</div>' +
+              '<div class="stop-meta tabular-nums">' +
+                '<span>Inicio de recorrido</span>' +
+              '</div>' +
+            '</li>';
+
+            // Paradas clientes
+            r.stops.forEach(function (leg) {
+              const o = leg.order;
+              let flagHtml = '';
+              if (!leg.feasible) {
+                flagHtml = '<div class="status-flag is-error">' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' +
+                  '<span>Inviable · Llegada +' + Math.round(leg.lateMin) + ' min después del cierre (' + o.winEnd + ')</span>' +
+                '</div>';
+              } else if (leg.waitMin > 0.5) {
+                flagHtml = '<div class="status-flag is-wait">' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>' +
+                  '<span>Espera ' + Math.round(leg.waitMin) + ' min hasta apertura (' + o.winStart + ')</span>' +
+                '</div>';
+              } else {
+                flagHtml = '<div class="status-flag is-ok">' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' +
+                  '<span>En ventana horaria</span>' +
+                '</div>';
+              }
+
+              html += '<li class="stop-row' + (leg.feasible ? '' : ' is-infeasible') + '" data-focus-order="' + escapeHtml(o.id) + '">' +
+                '<div class="stop-top">' +
+                  '<div class="stop-name-group">' +
+                    '<span class="stop-seq tabular-nums">#' + leg.seq + '</span>' +
+                    '<span class="stop-name">' + escapeHtml(o.name) + '</span>' +
+                  '</div>' +
+                  '<span class="stop-eta tabular-nums">ETA ' + minToTimeStr(leg.arrivalMin) + '</span>' +
+                '</div>' +
+                '<div class="stop-meta tabular-nums">' +
+                  '<span>Ventana ' + o.winStart + '–' + o.winEnd + '</span>' +
+                  '<span aria-hidden="true">·</span>' +
+                  '<span>' + leg.urbanKm.toFixed(2) + ' km (' + Math.round(leg.driveMin) + ' min)</span>' +
+                  '<span aria-hidden="true">·</span>' +
+                  '<span>Servicio ' + minToTimeStr(leg.serviceStartMin) + '–' + minToTimeStr(leg.serviceEndMin) + '</span>' +
+                '</div>' +
+                flagHtml +
+              '</li>';
+            });
+
+            // Retorno al depósito
+            if (r.returnLeg) {
+              html += '<li class="stop-row" data-focus-depot="true">' +
+                '<div class="stop-top">' +
+                  '<div class="stop-name-group">' +
+                    '<span class="stop-seq tabular-nums">FIN</span>' +
+                    '<span class="stop-name">Retorno al depósito</span>' +
+                  '</div>' +
+                  '<span class="stop-eta tabular-nums">' + minToTimeStr(r.returnLeg.arrivalMin) + '</span>' +
+                '</div>' +
+                '<div class="stop-meta tabular-nums">' +
+                  '<span>' + r.returnLeg.urbanKm.toFixed(2) + ' km</span>' +
+                  '<span aria-hidden="true">·</span>' +
+                  '<span>' + Math.round(r.returnLeg.driveMin) + ' min retorno</span>' +
+                '</div>' +
+              '</li>';
+            }
+
+            html += '</ul>';
+          }
+          html += '</section>';
+        });
+
+        container.innerHTML = html;
+
+        // Click en parada centra el mapa y abre su popup
+        container.querySelectorAll('[data-focus-order]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            const id = el.getAttribute('data-focus-order');
+            const m = orderMarkerById[id];
+            if (m) {
+              map.panTo(m.getLatLng(), { animate: true });
+              m.openPopup();
+            }
+          });
+        });
+
+        container.querySelectorAll('[data-focus-depot]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            map.panTo([depot.lat, depot.lng], { animate: true });
+          });
+        });
+      }
+
+      function renderOrderList() {
+        document.getElementById('orderCountLabel').textContent = String(orders.length);
+        const listEl = document.getElementById('orderList');
+
+        if (orders.length === 0) {
+          listEl.innerHTML =
+            '<div class="empty-state">' +
+              '<p>No quedan pedidos configurados.</p>' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="btnEmptyReset">Cargar ejemplo La Paz</button>' +
+            '</div>';
+          const btn = document.getElementById('btnEmptyReset');
+          if (btn) btn.addEventListener('click', resetToDefaults);
+          return;
+        }
+
+        // Buscar asignación y estado actual en solution
+        const statusLookup = {};
+        [1, 2].forEach(function (vId) {
+          solution[vId].stops.forEach(function (leg) {
+            statusLookup[leg.order.id] = { vId: vId, leg: leg };
+          });
+        });
+
+        let html = '';
+        orders.forEach(function (o) {
+          const info = statusLookup[o.id];
+          const vLabel = info ? ('Vehículo ' + info.vId + ' (#' + info.leg.seq + ')') : 'Sin asignar';
+          const prefLabel = o.vehiclePref === 'auto' ? 'Automático' : ('Forzado V' + o.vehiclePref);
+          const isBad = info && !info.leg.feasible;
+
+          html += '<div class="order-item" style="' + (isBad ? 'border-color:var(--status-error-border);background:var(--status-error-bg);' : '') + '">';
+          html += '<div class="order-item-head">';
+          html += '<div>';
+          html += '<div class="order-item-title">' + escapeHtml(o.name) + '</div>';
+          if (o.zone) {
+            html += '<div style="font-size:12px;color:var(--ink-secondary);">' + escapeHtml(o.zone) + '</div>';
+          }
+          html += '</div>';
+          if (info) {
+            html += '<span class="tabular-nums" style="font-size:12px;font-weight:700;color:' + (isBad ? 'var(--status-error)' : VEHICLE_META[info.vId].color) + ';white-space:nowrap;">' + vLabel + '</span>';
+          }
+          html += '</div>';
+
+          html += '<div class="order-item-meta tabular-nums">';
+          html += '<span>Ventana ' + o.winStart + '–' + o.winEnd + '</span>';
+          html += '<span aria-hidden="true">·</span>';
+          html += '<span>Servicio ' + o.serviceMin + ' min</span>';
+          html += '<span aria-hidden="true">·</span>';
+          html += '<span>' + o.lat.toFixed(4) + ', ' + o.lng.toFixed(4) + '</span>';
+          html += '<span aria-hidden="true">·</span>';
+          html += '<span>' + prefLabel + '</span>';
+          html += '</div>';
+
+          if (info && !info.leg.feasible) {
+            html += '<div style="margin-top:6px;font-size:12px;font-weight:700;color:var(--status-error);">Inviable: ETA ' + minToTimeStr(info.leg.arrivalMin) + ' (+' + Math.round(info.leg.lateMin) + ' min)</div>';
+          }
+
+          html += '<div class="order-item-actions">';
+          html += '<button type="button" class="btn btn-ghost btn-sm" data-edit-order="' + escapeHtml(o.id) + '">Editar</button>';
+          html += '<button type="button" class="btn btn-ghost btn-sm" data-locate-order="' + escapeHtml(o.id) + '">Ver en mapa</button>';
+          html += '<button type="button" class="btn btn-danger-text" data-delete-order="' + escapeHtml(o.id) + '">Eliminar</button>';
+          html += '</div>';
+          html += '</div>';
+        });
+
+        listEl.innerHTML = html;
+
+        listEl.querySelectorAll('[data-edit-order]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openOrderModal(btn.getAttribute('data-edit-order'));
+          });
+        });
+
+        listEl.querySelectorAll('[data-locate-order]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.getAttribute('data-locate-order');
+            const m = orderMarkerById[id];
+            if (m) {
+              map.setView(m.getLatLng(), 15, { animate: true });
+              m.openPopup();
+            }
+          });
+        });
+
+        listEl.querySelectorAll('[data-delete-order]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.getAttribute('data-delete-order');
+            orders = orders.filter(function (item) { return item.id !== id; });
+            recomputeAndRender(false);
+          });
+        });
+      }
+
+      // =========================================================================
+      // 6. Simulación temporal de los 2 vehículos
+      // =========================================================================
+      function syncSimulationBounds() {
+        const depMin = timeStrToMin(config.departureStr);
+        const end1 = solution[1].stops.length ? solution[1].endMin : depMin + 60;
+        const end2 = solution[2].stops.length ? solution[2].endMin : depMin + 60;
+        const maxEnd = Math.ceil(Math.max(end1, end2, depMin + 30));
+
+        simState.minStart = depMin;
+        simState.minEnd = maxEnd;
+        if (simState.currentMin < depMin || simState.currentMin > maxEnd) {
+          simState.currentMin = depMin;
+        }
+
+        const slider = document.getElementById('simSlider');
+        slider.min = String(depMin);
+        slider.max = String(maxEnd);
+        slider.value = String(Math.round(simState.currentMin));
+        document.getElementById('simClock').textContent = minToTimeStr(simState.currentMin);
+      }
+
+      function interpolateVehiclePosition(route, tMin) {
+        if (!route || route.stops.length === 0) {
+          return { lat: depot.lat, lng: depot.lng, status: 'En depósito (sin ruta)' };
+        }
+        if (tMin <= route.startMin) {
+          return { lat: depot.lat, lng: depot.lng, status: 'Listo para salir' };
+        }
+        if (tMin >= route.endMin) {
+          const lastStop = route.stops[route.stops.length - 1].order;
+          return {
+            lat: config.includeReturn ? depot.lat : lastStop.lat,
+            lng: config.includeReturn ? depot.lng : lastStop.lng,
+            status: 'Jornada finalizada'
+          };
+        }
+
+        for (let i = 0; i < route.segments.length; i++) {
+          const seg = route.segments[i];
+          if (tMin >= seg.startMin && tMin <= seg.endMin) {
+            const span = Math.max(0.0001, seg.endMin - seg.startMin);
+            const ratio = (tMin - seg.startMin) / span;
+            return {
+              lat: seg.fromLat + (seg.toLat - seg.fromLat) * ratio,
+              lng: seg.fromLng + (seg.toLng - seg.fromLng) * ratio,
+              status: seg.label
+            };
+          }
+        }
+        return { lat: depot.lat, lng: depot.lng, status: 'En operación' };
+      }
+
+      function updateSimulationMarkers() {
+        if (!solution) return;
+        const p1 = interpolateVehiclePosition(solution[1], simState.currentMin);
+        const p2 = interpolateVehiclePosition(solution[2], simState.currentMin);
+
+        if (liveMarker1) liveMarker1.setLatLng([p1.lat, p1.lng]);
+        if (liveMarker2) liveMarker2.setLatLng([p2.lat, p2.lng]);
+
+        document.getElementById('simClock').textContent = minToTimeStr(simState.currentMin);
+        document.getElementById('simSlider').value = String(Math.round(simState.currentMin));
+
+        document.getElementById('simVehicleSummary').innerHTML =
+          '<span style="color:var(--v1-color);font-weight:600;">V1:</span> ' + escapeHtml(p1.status) +
+          ' <span aria-hidden="true">·</span> ' +
+          '<span style="color:var(--v2-color);font-weight:600;">V2:</span> ' + escapeHtml(p2.status);
+      }
+
+      function togglePlaySimulation() {
+        if (simState.playing) {
+          stopSimulation();
+          return;
+        }
+        if (simState.currentMin >= simState.minEnd) {
+          simState.currentMin = simState.minStart;
+        }
+        simState.playing = true;
+        simState.lastFrameTs = performance.now();
+        document.getElementById('btnSimPlay').textContent = 'Pausar';
+
+        function step(now) {
+          if (!simState.playing) return;
+          const dtSec = Math.min(0.1, (now - simState.lastFrameTs) / 1000);
+          simState.lastFrameTs = now;
+          // 12 minutos simulados por cada segundo real
+          simState.currentMin += dtSec * 12;
+          if (simState.currentMin >= simState.minEnd) {
+            simState.currentMin = simState.minEnd;
+            updateSimulationMarkers();
+            stopSimulation();
+            return;
+          }
+          updateSimulationMarkers();
+          simState.rafId = requestAnimationFrame(step);
+        }
+
+        simState.rafId = requestAnimationFrame(step);
+      }
+
+      function stopSimulation() {
+        simState.playing = false;
+        if (simState.rafId) {
+          cancelAnimationFrame(simState.rafId);
+          simState.rafId = null;
+        }
+        document.getElementById('btnSimPlay').textContent = 'Simular';
+      }
+
+      // =========================================================================
+      // 7. Ciclo principal de recálculo y renderizado
+      // =========================================================================
+      function recomputeAndRender(shouldFitMap) {
+        solution = solveTwoVehicleVRPTW();
+        syncSimulationBounds();
+        renderKPIs();
+        renderInfeasibleBanner();
+        renderItineraries();
+        renderOrderList();
+        renderMapPlan();
+        if (shouldFitMap) {
+          fitMapToAllPoints();
+        }
+      }
+
+      // =========================================================================
+      // 8. Exportación CSV (UTF-8 con BOM para compatibilidad Excel)
+      // =========================================================================
+      function csvEscape(val) {
+        const s = String(val === undefined || val === null ? '' : val);
+        if (s.indexOf(',') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1) {
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+      }
+
+      function exportPlanToCsv() {
+        if (!solution) return;
+
+        const headers = [
+          'Vehiculo',
+          'Secuencia',
+          'Tipo',
+          'Nombre',
+          'Zona',
+          'Latitud',
+          'Longitud',
+          'Ventana_Inicio',
+          'Ventana_Fin',
+          'Distancia_Haversine_km',
+          'Factor_Desvio',
+          'Distancia_Urbana_km',
+          'Velocidad_kmh',
+          'Tiempo_Viaje_min',
+          'Hora_Llegada_ETA',
+          'Tiempo_Espera_min',
+          'Inicio_Servicio',
+          'Fin_Servicio',
+          'Duracion_Servicio_min',
+          'Estado',
+          'Retraso_min'
+        ];
+
+        const rows = [headers.join(',')];
+
+        [1, 2].forEach(function (vId) {
+          const r = solution[vId];
+          if (r.stops.length === 0) return;
+
+          // Fila salida depósito
+          rows.push([
+            'Vehículo ' + vId,
+            0,
+            'Depósito (Salida)',
+            depot.name,
+            'La Paz',
+            depot.lat.toFixed(6),
+            depot.lng.toFixed(6),
+            config.departureStr,
+            '-',
+            '0.000',
+            config.detourFactor.toFixed(2),
+            '0.000',
+            config.speedKmh,
+            '0',
+            minToTimeStr(r.startMin),
+            '0',
+            minToTimeStr(r.startMin),
+            minToTimeStr(r.startMin),
+            '0',
+            'Salida',
+            '0'
+          ].map(csvEscape).join(','));
+
+          // Filas de entregas
+          r.stops.forEach(function (leg) {
+            const o = leg.order;
+            const estado = !leg.feasible ? 'Inviable' : (leg.waitMin > 0.5 ? 'Con espera' : 'A tiempo');
+            rows.push([
+              'Vehículo ' + vId,
+              leg.seq,
+              'Cliente',
+              o.name,
+              o.zone || '',
+              o.lat.toFixed(6),
+              o.lng.toFixed(6),
+              o.winStart,
+              o.winEnd,
+              leg.haversineKm.toFixed(3),
+              config.detourFactor.toFixed(2),
+              leg.urbanKm.toFixed(3),
+              config.speedKmh,
+              Math.round(leg.driveMin),
+              minToTimeStr(leg.arrivalMin),
+              Math.round(leg.waitMin),
+              minToTimeStr(leg.serviceStartMin),
+              minToTimeStr(leg.serviceEndMin),
+              o.serviceMin,
+              estado,
+              Math.round(leg.lateMin)
+            ].map(csvEscape).join(','));
+          });
+
+          // Fila retorno depósito
+          if (r.returnLeg) {
+            rows.push([
+              'Vehículo ' + vId,
+              r.stops.length + 1,
+              'Depósito (Retorno)',
+              depot.name,
+              'La Paz',
+              depot.lat.toFixed(6),
+              depot.lng.toFixed(6),
+              '-',
+              '-',
+              r.returnLeg.haversineKm.toFixed(3),
+              config.detourFactor.toFixed(2),
+              r.returnLeg.urbanKm.toFixed(3),
+              config.speedKmh,
+              Math.round(r.returnLeg.driveMin),
+              minToTimeStr(r.returnLeg.arrivalMin),
+              '0',
+              '-',
+              '-',
+              '0',
+              'Retorno',
+              '0'
+            ].map(csvEscape).join(','));
+          }
+        });
+
+        const csvContent = '\uFEFF' + rows.join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'plan_rutas_lapaz_' + config.departureStr.replace(':', '') + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+
+      // =========================================================================
+      // 9. Modal de Pedidos y Selector de Coordenadas en Mapa
+      // =========================================================================
+      const orderModal = document.getElementById('orderModal');
+      const modalError = document.getElementById('modalError');
+
+      function openOrderModal(orderId) {
+        editingOrderId = orderId;
+        modalError.classList.remove('is-visible');
+        modalError.textContent = '';
+
+        if (orderId) {
+          const o = orders.find(function (item) { return item.id === orderId; });
+          if (!o) return;
+          document.getElementById('modalTitle').textContent = 'Editar pedido';
+          document.getElementById('orderName').value = o.name;
+          document.getElementById('orderZone').value = o.zone || '';
+          document.getElementById('orderLat').value = o.lat.toFixed(5);
+          document.getElementById('orderLng').value = o.lng.toFixed(5);
+          document.getElementById('orderWinStart').value = o.winStart;
+          document.getElementById('orderWinEnd').value = o.winEnd;
+          document.getElementById('orderService').value = String(o.serviceMin);
+          document.getElementById('orderVehiclePref').value = o.vehiclePref || 'auto';
+        } else {
+          document.getElementById('modalTitle').textContent = 'Nuevo pedido';
+          document.getElementById('orderName').value = '';
+          document.getElementById('orderZone').value = '';
+          document.getElementById('orderLat').value = (depot.lat - 0.015).toFixed(5);
+          document.getElementById('orderLng').value = (depot.lng - 0.005).toFixed(5);
+          document.getElementById('orderWinStart').value = '09:00';
+          document.getElementById('orderWinEnd').value = '11:00';
+          document.getElementById('orderService').value = '15';
+          document.getElementById('orderVehiclePref').value = 'auto';
+        }
+
+        orderModal.classList.add('is-open');
+        document.getElementById('orderName').focus();
+      }
+
+      function closeOrderModal() {
+        orderModal.classList.remove('is-open');
+      }
+
+      function startMapPick(mode) {
+        pickMode = mode;
+        document.getElementById('pickBanner').classList.add('is-visible');
+        document.getElementById('map').style.cursor = 'crosshair';
+        if (mode === 'order') {
+          orderModal.classList.remove('is-open');
+        }
+        // En móvil cambiar a mapa si estaba oculto
+        const ws = document.getElementById('workspace');
+        if (window.innerWidth <= 820 && ws.getAttribute('data-mobile-view') === 'panel') {
+          setMobileView('map');
+        }
+      }
+
+      function cancelMapPick() {
+        const prev = pickMode;
+        pickMode = null;
+        document.getElementById('pickBanner').classList.remove('is-visible');
+        document.getElementById('map').style.cursor = '';
+        if (prev === 'order') {
+          orderModal.classList.add('is-open');
+        }
+      }
+
+      map.on('click', function (e) {
+        if (!pickMode) return;
+        const lat = Number(e.latlng.lat.toFixed(5));
+        const lng = Number(e.latlng.lng.toFixed(5));
+
+        if (pickMode === 'order') {
+          document.getElementById('orderLat').value = String(lat);
+          document.getElementById('orderLng').value = String(lng);
+          cancelMapPick();
+          orderModal.classList.add('is-open');
+        } else if (pickMode === 'depot') {
+          depot.lat = lat;
+          depot.lng = lng;
+          document.getElementById('inputDepotLat').value = String(lat);
+          document.getElementById('inputDepotLng').value = String(lng);
+          cancelMapPick();
+          recomputeAndRender(false);
+        }
+      });
+
+      document.getElementById('orderForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const name = document.getElementById('orderName').value.trim();
+        const zone = document.getElementById('orderZone').value.trim();
+        const lat = parseFloat(document.getElementById('orderLat').value);
+        const lng = parseFloat(document.getElementById('orderLng').value);
+        const winStart = document.getElementById('orderWinStart').value;
+        const winEnd = document.getElementById('orderWinEnd').value;
+        const serviceMin = parseInt(document.getElementById('orderService').value, 10);
+        const vehiclePref = document.getElementById('orderVehiclePref').value;
+
+        if (!name) {
+          showModalError('Ingresa el nombre del cliente.');
+          return;
+        }
+        if (Number.isNaN(lat) || lat < -90 || lat > 90 || Number.isNaN(lng) || lng < -180 || lng > 180) {
+          showModalError('Ingresa coordenadas válidas de latitud y longitud.');
+          return;
+        }
+        if (!winStart || !winEnd || timeStrToMin(winEnd) <= timeStrToMin(winStart)) {
+          showModalError('La hora de fin de ventana debe ser posterior a la hora de inicio.');
+          return;
+        }
+        if (Number.isNaN(serviceMin) || serviceMin < 1 || serviceMin > 180) {
+          showModalError('El tiempo de servicio debe estar entre 1 y 180 minutos.');
+          return;
+        }
+
+        if (editingOrderId) {
+          const idx = orders.findIndex(function (item) { return item.id === editingOrderId; });
+          if (idx !== -1) {
+            orders[idx] = {
+              id: editingOrderId,
+              name: name,
+              zone: zone,
+              lat: lat,
+              lng: lng,
+              winStart: winStart,
+              winEnd: winEnd,
+              serviceMin: serviceMin,
+              vehiclePref: vehiclePref
+            };
+          }
+        } else {
+          orders.push({
+            id: 'ord-' + Date.now(),
+            name: name,
+            zone: zone,
+            lat: lat,
+            lng: lng,
+            winStart: winStart,
+            winEnd: winEnd,
+            serviceMin: serviceMin,
+            vehiclePref: vehiclePref
+          });
+        }
+
+        closeOrderModal();
+        recomputeAndRender(false);
+      });
+
+      function showModalError(msg) {
+        modalError.textContent = msg;
+        modalError.classList.add('is-visible');
+      }
+
+      // =========================================================================
+      // 10. Navegación, Pestañas, Parámetros y Responsividad
+      // =========================================================================
+      function switchPanelTab(tabName) {
+        document.querySelectorAll('.panel-tab').forEach(function (btn) {
+          const active = btn.getAttribute('data-panel-tab') === tabName;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        document.querySelectorAll('.nav-btn[data-nav-tab]').forEach(function (btn) {
+          btn.classList.toggle('is-active', btn.getAttribute('data-nav-tab') === tabName);
+        });
+        document.querySelectorAll('.tab-pane').forEach(function (pane) {
+          pane.classList.toggle('is-active', pane.id === 'pane-' + tabName);
+        });
+
+        if (window.innerWidth <= 820 && document.getElementById('workspace').getAttribute('data-mobile-view') === 'map') {
+          setMobileView('panel');
+        }
+      }
+
+      function setMobileView(view) {
+        document.getElementById('workspace').setAttribute('data-mobile-view', view);
+        document.querySelectorAll('.mobile-view-btn').forEach(function (btn) {
+          btn.classList.toggle('is-active', btn.getAttribute('data-mobile-view-btn') === view);
+        });
+        setTimeout(function () {
+          map.invalidateSize();
+        }, 60);
+      }
+
+      function syncParamInputsFromState() {
+        document.getElementById('inputSpeed').value = String(config.speedKmh);
+        document.getElementById('labelSpeed').textContent = config.speedKmh + ' km/h';
+
+        document.getElementById('inputDetour').value = String(config.detourFactor);
+        document.getElementById('labelDetour').textContent = config.detourFactor.toFixed(2) + '×';
+
+        document.getElementById('inputDeparture').value = config.departureStr;
+        document.getElementById('inputIncludeReturn').checked = config.includeReturn;
+
+        document.getElementById('inputDepotName').value = depot.name;
+        document.getElementById('inputDepotLat').value = depot.lat.toFixed(4);
+        document.getElementById('inputDepotLng').value = depot.lng.toFixed(4);
+      }
+
+      function resetToDefaults() {
+        stopSimulation();
+        depot = clone(DEFAULT_DEPOT);
+        config = clone(DEFAULT_CONFIG);
+        orders = clone(DEFAULT_ORDERS);
+        syncParamInputsFromState();
+        recomputeAndRender(true);
+      }
+
+      // Event Listeners
+      document.querySelectorAll('.panel-tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          switchPanelTab(btn.getAttribute('data-panel-tab'));
+        });
+      });
+
+      document.querySelectorAll('.nav-btn[data-nav-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          switchPanelTab(btn.getAttribute('data-nav-tab'));
+        });
+      });
+
+      document.getElementById('btnNavHelp').addEventListener('click', function () {
+        switchPanelTab('itinerary');
+        const details = document.getElementById('helpDetails');
+        details.open = true;
+        details.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      document.querySelectorAll('.mobile-view-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setMobileView(btn.getAttribute('data-mobile-view-btn'));
+        });
+      });
+
+      document.getElementById('btnAddOrderTop').addEventListener('click', function () { openOrderModal(null); });
+      document.getElementById('btnAddOrderPanel').addEventListener('click', function () { openOrderModal(null); });
+      document.getElementById('btnResetDefaults').addEventListener('click', resetToDefaults);
+      document.getElementById('btnExportCsv').addEventListener('click', exportPlanToCsv);
+      document.getElementById('btnFitMap').addEventListener('click', fitMapToAllPoints);
+
+      document.getElementById('btnCloseModal').addEventListener('click', closeOrderModal);
+      document.getElementById('btnCancelModal').addEventListener('click', closeOrderModal);
+      document.getElementById('btnPickOrderCoords').addEventListener('click', function () { startMapPick('order'); });
+      document.getElementById('btnPickDepot').addEventListener('click', function () { startMapPick('depot'); });
+      document.getElementById('btnCancelPick').addEventListener('click', cancelMapPick);
+
+      orderModal.addEventListener('click', function (e) {
+        if (e.target === orderModal) closeOrderModal();
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          if (pickMode) cancelMapPick();
+          else if (orderModal.classList.contains('is-open')) closeOrderModal();
+        }
+      });
+
+      // Parámetros reactivos
+      document.getElementById('inputSpeed').addEventListener('input', function (e) {
+        config.speedKmh = parseFloat(e.target.value);
+        document.getElementById('labelSpeed').textContent = config.speedKmh + ' km/h';
+        recomputeAndRender(false);
+      });
+
+      document.getElementById('inputDetour').addEventListener('input', function (e) {
+        config.detourFactor = parseFloat(e.target.value);
+        document.getElementById('labelDetour').textContent = config.detourFactor.toFixed(2) + '×';
+        recomputeAndRender(false);
+      });
+
+      document.getElementById('inputDeparture').addEventListener('change', function (e) {
+        if (e.target.value) {
+          config.departureStr = e.target.value;
+          stopSimulation();
+          simState.currentMin = timeStrToMin(config.departureStr);
+          recomputeAndRender(false);
+        }
+      });
+
+      document.getElementById('inputIncludeReturn').addEventListener('change', function (e) {
+        config.includeReturn = e.target.checked;
+        recomputeAndRender(false);
+      });
+
+      document.getElementById('inputDepotName').addEventListener('input', function (e) {
+        depot.name = e.target.value.trim() || 'Depósito Central';
+        recomputeAndRender(false);
+      });
+
+      ['inputDepotLat', 'inputDepotLng'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', function () {
+          const lat = parseFloat(document.getElementById('inputDepotLat').value);
+          const lng = parseFloat(document.getElementById('inputDepotLng').value);
+          if (!Number.isNaN(lat) && lat >= -90 && lat <= 90 && !Number.isNaN(lng) && lng >= -180 && lng <= 180) {
+            depot.lat = lat;
+            depot.lng = lng;
+            recomputeAndRender(false);
+          }
+        });
+      });
+
+      // Controles de simulación
+      document.getElementById('btnSimPlay').addEventListener('click', togglePlaySimulation);
+      document.getElementById('btnSimReset').addEventListener('click', function () {
+        stopSimulation();
+        simState.currentMin = simState.minStart;
+        updateSimulationMarkers();
+      });
+
+      document.getElementById('simSlider').addEventListener('input', function (e) {
+        if (simState.playing) stopSimulation();
+        simState.currentMin = parseFloat(e.target.value);
+        updateSimulationMarkers();
+      });
+
+      window.addEventListener('resize', function () {
+        map.invalidateSize();
+      });
+
+      // Inicialización
+      syncParamInputsFromState();
+      recomputeAndRender(true);
+    })();
+  </script>
+</body>
+</html>

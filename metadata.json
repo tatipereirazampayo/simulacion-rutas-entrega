@@ -1,0 +1,6 @@
+{
+  "name": "Simulador de Rutas con Ventanas Horarias — La Paz",
+  "description": "Simulador interactivo de rutas de entrega para dos vehículos con ventanas horarias sobre mapa OpenStreetMap/Leaflet, cálculo Haversine urbano y exportación CSV.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
